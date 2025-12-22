@@ -1,0 +1,6 @@
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+python-multipart
+Pillow>=10.0.0
+aiofiles>=23.0.0
+# sdax @ file://../sdax  <-- Uncomment if local, otherwise ensure installed
