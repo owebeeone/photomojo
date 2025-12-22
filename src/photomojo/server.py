@@ -2,6 +2,7 @@ import os
 import uvicorn
 from fastapi import FastAPI, BackgroundTasks, Request
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import asyncio
@@ -18,6 +19,10 @@ LIBRARY_PATH = os.getenv("PHOTOMOJO_LIB_PATH", "C:/Users/gianni/git/photomojo-de
 CACHE_PATH = os.getenv("PHOTOMOJO_CACHE_PATH", "C:/Users/gianni/git/photomojo-dev/cache")
 HOST = os.getenv("PHOTOMOJO_HOST", "0.0.0.0")
 PORT = int(os.getenv("PHOTOMOJO_PORT", 8000))
+
+# Static files directory for SPA (client dist)
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(SCRIPT_DIR, "static")
 
 # Global Indexer State
 indexer = LibraryIndexer(LIBRARY_PATH, CACHE_PATH)
@@ -174,6 +179,35 @@ async def trigger_scan(background_tasks: BackgroundTasks):
 app.mount("/library", StaticFiles(directory=LIBRARY_PATH), name="library")
 # Mount the cache for thumbnails
 app.mount("/cache", StaticFiles(directory=CACHE_PATH), name="cache")
+
+# Serve SPA static files (if static directory exists)
+if os.path.exists(STATIC_DIR):
+    app.mount("/assets", StaticFiles(directory=os.path.join(STATIC_DIR, "assets")), name="assets")
+    
+    # Catch-all route for SPA - serve index.html for all non-API routes
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        """
+        Serve the SPA for all non-API routes.
+        API routes are handled above, so this catches everything else.
+        """
+        # Don't serve SPA for API routes
+        if full_path.startswith("api/"):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not found")
+        
+        # Don't serve SPA for library or cache routes (handled by mounts)
+        if full_path.startswith("library/") or full_path.startswith("cache/"):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="Not found")
+        
+        # Serve index.html for all other routes (SPA routing)
+        index_path = os.path.join(STATIC_DIR, "index.html")
+        if os.path.exists(index_path):
+            return FileResponse(index_path)
+        else:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=404, detail="SPA not found. Run install-client-dist.sh first.")
 
 if __name__ == "__main__":
     print(f"Starting Photomojo Server on {HOST}:{PORT}")
