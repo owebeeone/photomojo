@@ -1,6 +1,6 @@
 import os
 import uvicorn
-from fastapi import FastAPI, BackgroundTasks
+from fastapi import FastAPI, BackgroundTasks, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -75,6 +75,32 @@ async def get_photo_by_index(index: int):
         "index": index,
         "image_url": f"/api/library/{index}/image",
         "thumb_url": f"/api/library/{index}/thumb",
+        "rotation": photo.get("rotation", 0),
+        "excluded": photo.get("excluded", False),
+    }
+
+@app.patch("/api/library/{index}/metadata")
+async def update_photo_metadata(index: int, request: Request):
+    """Update metadata for a photo by index (1-based).
+    Body can contain rotation (0, 90, 180, 270) and/or excluded (bool).
+    """
+    from fastapi import HTTPException
+    
+    # Parse JSON body
+    body = await request.json()
+    rotation = body.get("rotation")
+    excluded = body.get("excluded")
+    
+    success = indexer.update_photo_metadata(index, rotation=rotation, excluded=excluded)
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Photo at index {index} not found")
+    
+    # Return updated photo metadata
+    photo = indexer.get_photo_by_index(index)
+    return {
+        "index": index,
+        "rotation": photo.get("rotation", 0),
+        "excluded": photo.get("excluded", False),
     }
 
 @app.get("/api/library/{index}/image")
@@ -108,6 +134,34 @@ async def get_photo_thumb(index: int):
         return FileResponse(photo["full_path"])
     
     return FileResponse(thumb_path)
+
+@app.get("/api/settings")
+async def get_settings():
+    """Get current settings."""
+    return indexer.get_settings()
+
+@app.patch("/api/settings")
+async def update_settings(request: Request):
+    """Update settings.
+    Body can contain transitionDuration (int) and/or showingDuration (int).
+    """
+    from fastapi import HTTPException
+    
+    body = await request.json()
+    transition_duration = body.get("transitionDuration")
+    showing_duration = body.get("showingDuration")
+    
+    if transition_duration is not None and not isinstance(transition_duration, int):
+        raise HTTPException(status_code=400, detail="transitionDuration must be an integer")
+    if showing_duration is not None and not isinstance(showing_duration, int):
+        raise HTTPException(status_code=400, detail="showingDuration must be an integer")
+    
+    indexer.update_settings(
+        transition_duration=transition_duration,
+        showing_duration=showing_duration
+    )
+    
+    return indexer.get_settings()
 
 @app.post("/api/scan")
 async def trigger_scan(background_tasks: BackgroundTasks):
