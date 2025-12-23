@@ -122,7 +122,7 @@ async def get_photo_image(index: int):
 
 @app.get("/api/library/{index}/thumb")
 async def get_photo_thumb(index: int):
-    """Serves the thumbnail image by index (1-based)."""
+    """Serves the thumbnail image by index (1-based), with rotation applied."""
     from fastapi.responses import FileResponse
     from fastapi import HTTPException
     
@@ -130,7 +130,11 @@ async def get_photo_thumb(index: int):
     if photo is None:
         raise HTTPException(status_code=404, detail=f"Photo at index {index} not found")
     
-    thumb_name = f"thumb_{photo['filename']}"
+    # Get rotation from metadata (default to 0)
+    rotation = photo.get("rotation", 0)
+    
+    # Include rotation in thumbnail filename
+    thumb_name = f"thumb_{photo['filename']}_r{rotation}.jpg"
     thumb_path = os.path.join(CACHE_PATH, thumb_name)
     
     # If thumbnail doesn't exist, trigger generation and return full image as fallback

@@ -207,29 +207,40 @@ class LibraryIndexer:
     async def ensure_thumbnail(self, index: int) -> bool:
         """
         Generate thumbnail for a photo by index if it doesn't exist.
+        Includes rotation in the thumbnail filename so rotated versions are cached separately.
         Returns True if thumbnail exists or was generated, False on error.
         """
         photo = self.get_photo_by_index(index)
         if photo is None:
             return False
         
-        thumb_name = f"thumb_{photo['filename']}"
+        # Get rotation from metadata (default to 0)
+        rotation = photo.get("rotation", 0)
+        
+        # Include rotation in thumbnail filename
+        thumb_name = f"thumb_{photo['filename']}_r{rotation}.jpg"
         thumb_path = os.path.join(self.cache_path, thumb_name)
         
         # If thumbnail already exists, we're done
         if os.path.exists(thumb_path):
             return True
         
-        # Generate thumbnail on-demand
+        # Generate thumbnail on-demand with rotation
         try:
-            await asyncio.to_thread(self._make_thumb, photo["full_path"], thumb_path)
-            logger.debug(f"Generated thumbnail for {photo['filename']}")
+            await asyncio.to_thread(self._make_thumb, photo["full_path"], thumb_path, rotation)
+            logger.debug(f"Generated thumbnail for {photo['filename']} with rotation {rotation}°")
             return True
         except Exception as e:
             logger.error(f"Failed to generate thumbnail for {photo['filename']}: {e}")
             return False
 
-    def _make_thumb(self, src, dest):
+    def _make_thumb(self, src, dest, rotation: int = 0):
+        """Generate thumbnail with optional rotation applied."""
         with Image.open(src) as img:
+            # Apply rotation if needed
+            if rotation != 0:
+                # PIL rotates counter-clockwise, so we need to negate
+                img = img.rotate(-rotation, expand=True)
+            
             img.thumbnail((400, 400))
             img.save(dest, "JPEG", quality=80)
