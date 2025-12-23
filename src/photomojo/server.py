@@ -1,4 +1,5 @@
 import os
+import argparse
 import uvicorn
 from fastapi import FastAPI, BackgroundTasks, Request
 from fastapi.staticfiles import StaticFiles
@@ -14,15 +15,54 @@ except ImportError:
     # Fallback for when running as a script directly
     from indexer import LibraryIndexer
 
-# Configuration
-LIBRARY_PATH = os.getenv("PHOTOMOJO_LIB_PATH", "C:/Users/gianni/git/photomojo-dev/OLD_PHOTOS")
-CACHE_PATH = os.getenv("PHOTOMOJO_CACHE_PATH", "C:/Users/gianni/git/photomojo-dev/cache")
-HOST = os.getenv("PHOTOMOJO_HOST", "0.0.0.0")
-PORT = int(os.getenv("PHOTOMOJO_PORT", 8000))
+# Parse command-line arguments
+def parse_args():
+    parser = argparse.ArgumentParser(description="Photomojo Photo Slideshow Server")
+    parser.add_argument(
+        "--static-dir",
+        type=str,
+        default=None,
+        help="Directory containing static SPA files (default: derived from module location)"
+    )
+    parser.add_argument(
+        "--lib-path",
+        type=str,
+        default=None,
+        help="Path to photo library directory (default: from PHOTOMOJO_LIB_PATH env var)"
+    )
+    parser.add_argument(
+        "--cache-path",
+        type=str,
+        default=None,
+        help="Path to cache directory (default: from PHOTOMOJO_CACHE_PATH env var)"
+    )
+    parser.add_argument(
+        "--host",
+        type=str,
+        default=None,
+        help="Host to bind to (default: from PHOTOMOJO_HOST env var or 0.0.0.0)"
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Port to bind to (default: from PHOTOMOJO_PORT env var or 8000)"
+    )
+    return parser.parse_args()
+
+# Parse arguments
+args = parse_args()
+
+# Configuration - command-line args override environment variables
+LIBRARY_PATH = args.lib_path or os.getenv("PHOTOMOJO_LIB_PATH", "C:/Users/gianni/git/photomojo-dev/OLD_PHOTOS")
+CACHE_PATH = args.cache_path or os.getenv("PHOTOMOJO_CACHE_PATH", "C:/Users/gianni/git/photomojo-dev/cache")
+HOST = args.host or os.getenv("PHOTOMOJO_HOST", "0.0.0.0")
+PORT = args.port or int(os.getenv("PHOTOMOJO_PORT", 8000))
 
 # Static files directory for SPA (client dist)
+# Default: derived from module location, can be overridden via --static-dir
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-STATIC_DIR = os.path.join(SCRIPT_DIR, "static")
+STATIC_DIR = args.static_dir or os.path.join(SCRIPT_DIR, "static")
 
 # Global Indexer State
 indexer = LibraryIndexer(LIBRARY_PATH, CACHE_PATH)
@@ -217,4 +257,9 @@ if __name__ == "__main__":
     print(f"Starting Photomojo Server on {HOST}:{PORT}")
     print(f"Library: {LIBRARY_PATH}")
     print(f"Cache:   {CACHE_PATH}")
+    print(f"Static:  {STATIC_DIR}")
+    if os.path.exists(STATIC_DIR):
+        print("  ✓ Static directory found - SPA will be served at /")
+    else:
+        print("  ✗ Static directory not found - SPA will not be available")
     uvicorn.run(app, host=HOST, port=PORT)
